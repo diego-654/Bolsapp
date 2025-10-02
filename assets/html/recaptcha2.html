@@ -1,0 +1,135 @@
+<html>
+  <head>
+    <title>reCAPTCHA</title>
+    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+
+    <style>
+      /* Estilos para centrar el formulario y el botón */
+      body.body-captcha {
+        font-family: "Gotham", sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        margin: 0;
+        height: 100%;
+        /* Elimina el margen predeterminado del cuerpo */
+      }
+
+      body.body-captcha > :last-child > :first-child {
+        background-color: transparent !important;
+      }
+
+      body.body-captcha > :last-child > :last-child {
+        top: auto !important;
+      }
+    </style>
+  </head>
+
+  <body class="body-captcha">
+    <div style="position: relative">
+      <form
+        action="?"
+        method="POST"
+        style="text-align: center; margin: 0"
+        id="contenedor"
+      >
+        <!--qa data-sitekey="6LdS0kspAAAAAB7m4v9OocmdR1KmU8oRGWxAUYEj" -->
+        <!--prod data-sitekey="6LccoGEqAAAAALVcFcO8-F_uaU-bRczztlr51CuH" -->
+
+        <div
+          class="g-recaptcha"
+          data-sitekey="6LccoGEqAAAAALVcFcO8-F_uaU-bRczztlr51CuH"
+          data-callback="captchaCallback"
+        ></div>
+      </form>
+    </div>
+
+    <script>
+      let opacityPrev = 0;
+      //prod
+
+      async function captchaCallback(response) {
+        // console.log(response);
+        // alert(response)
+        const message = {
+          captchaCode: response, // El código del CAPTCHA
+        };
+        if (typeof grecaptcha !== "undefined") {
+          window.parent.postMessage(JSON.stringify(message), "*");
+        }
+      }
+
+      function hasVisibleTallIframe() {
+        // Obtener el tercer hijo de body.body-captcha
+        const bodyCaptcha = document.querySelector("body.body-captcha");
+        const thirdChild = bodyCaptcha.children[2];
+
+        if (thirdChild) {
+          const opacity = getComputedStyle(thirdChild).opacity;
+          response = opacity > opacityPrev || opacity == 1;
+          opacityPrev = opacity;
+          return response;
+        }
+
+        return false; // El tercer hijo no existe o no es visible
+      }
+
+
+      //*****Para dev
+/*
+      async function captchaCallback(response) {
+        //Para dev
+        const simulatedResponse = "dummy-captcha-token"; // Token ficticio
+        const message = {
+        //ER  captchaCode: response, // El código del CAPTCHA
+          captchaCode: simulatedResponse, // El código del CAPTCHA
+        };
+        if (typeof grecaptcha !== "undefined") {
+          window.parent.postMessage(JSON.stringify(message), "*");
+        }
+      }
+      //ER
+      // Evita que el CAPTCHA se muestre en pantalla en desarrollo
+      function hideCaptchaInDev() {
+        const captchaElement = document.querySelector('.g-recaptcha');
+        if (captchaElement) {
+          captchaElement.style.display = 'none'; // Oculta el reCAPTCHA
+        }
+      }
+      // Llama a la función para ocultar el reCAPTCHA en desarrollo
+      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        hideCaptchaInDev();
+        // Simula la respuesta automáticamente después de un pequeño retraso
+        setTimeout(() => captchaCallback("dummy-captcha-token"), 500);
+      }
+      // Función que comprueba si el reCAPTCHA es visible (usada para detectar cuando está cargado)
+      function hasVisibleTallIframe() {
+        const bodyCaptcha = document.querySelector("body.body-captcha");
+        const thirdChild = bodyCaptcha.children[2];
+
+        if (thirdChild) {
+          const opacity = getComputedStyle(thirdChild).opacity;
+          response = opacity > opacityPrev || opacity == 1;
+          opacityPrev = opacity;
+          return response;
+        }
+
+        return false; // El tercer hijo no existe o no es visible
+      }
+*/
+      //*****DEV
+
+      // Función para verificar cada 250 milisegundos si el captcha esta abierto
+      function checkEverySecond() {
+        if (hasVisibleTallIframe()) {
+          window.parent.postMessage("captchaOpen", "*");
+        } else {
+          window.parent.postMessage("captchaClose", "*");
+        }
+      }
+
+      setInterval(checkEverySecond, 250);
+    </script>
+  </body>
+</html>

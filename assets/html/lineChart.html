@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lightweight Chart en Flutter</title>
+    <script src="https://unpkg.com/lightweight-charts@5.0.2/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: center;
+        height: 100vh;
+        font-family: Arial, sans-serif;
+        background-color: #121212;
+        color: #eff7ff;
+      }
+      html,
+      body {
+        overflow: hidden;
+      }
+
+      #container {
+        width: 100%;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        background-color: #121212;
+      }
+      #chart-container {
+        width: 100%;
+        height: 80%;
+        min-height: 200px;
+      }
+      .top-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        background-color: #121212;
+        border-bottom: 1px solid #333;
+        padding: 8px 10px;
+        margin-left: 10px;
+      }
+      .buttons-container {
+        display: flex;
+        justify-content: flex-start;
+        gap: 0;
+      }
+      .buttons-container button {
+        background: none;
+        border: none;
+        font-family: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto,
+          Ubuntu, sans-serif;
+        font-size: 12px;
+        font-weight: 400;
+        padding: 4px 10px;
+        color: #999;
+        cursor: pointer;
+        border-radius: 0;
+        transition: color 0.2s;
+      }
+      .buttons-container button:hover {
+        color: #ccc;
+      }
+      .buttons-container button.active {
+        color: #2962ff;
+        border-bottom: 2px solid #2962ff;
+      }
+      .right-controls {
+        display: flex;
+        align-items: center;
+      }
+      .selector-container {
+        position: relative;
+        margin-right: 10px;
+      }
+      .selector-button {
+        background: #1e1e1e;
+        border: 1px solid #333;
+        border-radius: 4px;
+        color: #999;
+        font-size: 12px;
+        padding: 4px 20px 4px 8px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+      }
+      .selector-button:after {
+        content: "";
+        border-style: solid;
+        border-width: 4px 4px 0 4px;
+        border-color: #999 transparent transparent transparent;
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+      }
+      .selector-dropdown {
+        position: absolute;
+        top: 100%;
+        right: 0;
+        background: #1e1e1e;
+        border: 1px solid #333;
+        border-radius: 4px;
+        width: 120px;
+        z-index: 10;
+        display: none;
+      }
+      .selector-dropdown.show {
+        display: block;
+      }
+      .selector-option {
+        padding: 8px;
+        cursor: pointer;
+        color: #999;
+        transition: background-color 0.2s;
+      }
+      .selector-option:hover {
+        background-color: #333;
+        color: #ccc;
+      }
+      .selector-value {
+        margin-left: 10px;
+        color: #999;
+        font-size: 12px;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="container">
+      <div class="top-controls">
+        <div class="buttons-container">
+          <button class="interval-button" data-interval="5m">5m</button>
+          <button class="interval-button active" data-interval="15m">
+            15m
+          </button>
+          <button class="interval-button" data-interval="1h">1h</button>
+          <button class="interval-button" data-interval="4h">4h</button>
+          <button class="interval-button" data-interval="1d">D</button>
+        </div>
+        <div class="right-controls">
+          <div class="selector-container">
+            <button class="selector-button" id="indicator-selector">
+              <span id="selected-indicator">Área</span>
+            </button>
+            <div class="selector-dropdown" id="indicator-dropdown">
+              <div class="selector-option" data-value="Área">Área</div>
+              <div class="selector-option" data-value="Vela">Vela</div>
+            </div>
+          </div>
+          <div class="selector-value" id="selector-value-display"></div>
+        </div>
+      </div>
+    </div>
+    <div id="chart-container"></div>
+    <script>
+      // Variables globales
+      let chart = null;
+      let areaSeries = null;
+      const chartContainer = document.getElementById("chart-container");
+      const selectorValueDisplay = document.getElementById(
+        "selector-value-display"
+      );
+
+      const seriesesData = new Map([
+        ["5m", []],
+        ["15m", []],
+        ["1h", []],
+        ["4h", []],
+        ["1d", []],
+      ]);
+
+      const chartOptions = {
+        height: 200,
+        layout: {
+          background: { color: "#121212" }, // Fondo oscuro
+          textColor: "#eff7ff", // Texto en blanco
+          attributionLogo: false,
+        },
+        grid: {
+          vertLines: { color: "rgba(255, 255, 255, 0.1)" }, // Áreas de la cuadrícula
+          horzLines: { color: "rgba(255, 255, 255, 0.1)" },
+        },
+        timeScale: {
+          timeVisible: true,
+        },
+      };
+
+      // Inicializar el gráfico
+      function initChart() {
+        try {
+          // Si ya existe un gráfico, destruirlo primero
+          if (chart) {
+            chart.remove();
+          }
+
+          chart = LightweightCharts.createChart(chartContainer, chartOptions);
+
+          areaSeries = chart.addSeries(LightweightCharts.AreaSeries, {
+            topColor: "#2962FF33",
+            bottomColor: "#2962FF00",
+            lineColor: "#50a5f1",
+            lineWidth: 1,
+          });
+
+          // Mostrar datos iniciales si existen
+          const currentInterval = document.querySelector(
+            ".interval-button.active"
+          ).dataset.interval;
+          if (seriesesData.get(currentInterval).length > 0) {
+            areaSeries.setData(seriesesData.get(currentInterval));
+            chart.timeScale().fitContent();
+          }
+
+          // Eliminamos el logo solo si existe
+          const logo = document.querySelector("#tv-attr-logo");
+          if (logo) {
+            logo.remove();
+          }
+        } catch (error) {
+          console.error("Error al inicializar el gráfico: ", error.message);
+        }
+      }
+
+      function changeButtonColors(
+        selectedBackgroundColor,
+        unselectedBackgroundColor
+      ) {
+        const buttons = document.querySelectorAll(".buttons-container button");
+        buttons.forEach((button) => {
+          if (button.classList.contains("active")) {
+            button.style.backgroundColor = selectedBackgroundColor;
+            button.style.color = unselectedBackgroundColor;
+          } else {
+            button.style.backgroundColor = unselectedBackgroundColor;
+            button.style.color = selectedBackgroundColor;
+          }
+        });
+        const selectorButton = document.querySelector(".selector-button");
+        const selectorDropdown = document.querySelector(".selector-dropdown");
+        const selectorOptions = document.querySelectorAll(".selector-option");
+        selectorButton.style.backgroundColor = unselectedBackgroundColor;
+        selectorButton.style.color = selectedBackgroundColor;
+        selectorDropdown.style.backgroundColor = unselectedBackgroundColor;
+        selectorOptions.forEach((option) => {
+          option.style.color = selectedBackgroundColor;
+        });
+        const activeOption = document.querySelector(
+          ".selector-option[data-value='" +
+            document.getElementById("selected-indicator").textContent +
+            "']"
+        );
+        if (activeOption) {
+          activeOption.style.color = "#2962FF";
+        }
+      }
+
+      // Función para comunicar con Flutter
+      function setChartInterval(interval) {
+        try {
+          // Actualizar botones
+          document.querySelectorAll(".interval-button").forEach((btn) => {
+            btn.classList.remove("active");
+          });
+          document
+            .querySelector(`.interval-button[data-interval="${interval}"]`)
+            .classList.add("active");
+
+          // Actualizar serie con datos existentes (si hay)
+          if (areaSeries && seriesesData.get(interval).length > 0) {
+            areaSeries.setData(seriesesData.get(interval));
+            areaSeries.applyOptions({
+              lineColor: "#2962FF",
+            });
+            chart.timeScale().fitContent();
+          }
+
+          Flutter.postMessage(interval);
+        } catch (error) {
+          console.log("Error al cambiar intervalo: ", error.message);
+        }
+      }
+
+      // Función para manejar el cambio de tipo de gráfico
+      function changeChartType(chartType) {
+        try {
+          // Actualizar el valor mostrado en el selector
+          document.getElementById("selected-indicator").textContent = chartType;
+
+          // Mostrar el valor seleccionado
+          selectorValueDisplay.textContent = chartType;
+
+          ChartType.postMessage(chartType);
+
+          // Cerrar el dropdown
+          document
+            .getElementById("indicator-dropdown")
+            .classList.remove("show");
+        } catch (error) {
+          console.error("salio error", error.message);
+        }
+      }
+
+      // Recibir datos de Flutter
+      function updateChartFromFlutter(interval, jsonData) {
+        try {
+          // Log.postMessage("html updateChartFromFlutter");
+          const newData = JSON.parse(jsonData);
+
+          // Guardar datos
+          seriesesData.set(interval, newData);
+
+          // Actualizar gráfico si es el intervalo activo
+          const currentInterval = document.querySelector(
+            ".interval-button.active"
+          ).dataset.interval;
+          if (interval === currentInterval && areaSeries) {
+            areaSeries.setData(newData);
+            areaSeries.applyOptions({
+              lineColor: "#2962FF",
+            });
+            chart.timeScale().fitContent();
+          }
+        } catch (error) {
+          console.error("Error al procesar datos: ", error.message);
+        }
+      }
+
+      // Event listeners
+      document.querySelectorAll(".interval-button").forEach((button) => {
+        button.addEventListener("click", () => {
+          setChartInterval(button.dataset.interval);
+        });
+      });
+
+      // Event listeners para el selector desplegable
+      const indicatorSelector = document.getElementById("indicator-selector");
+      const indicatorDropdown = document.getElementById("indicator-dropdown");
+
+      indicatorSelector.addEventListener("click", function () {
+        indicatorDropdown.classList.toggle("show");
+      });
+
+      // Cerrar el dropdown si se hace clic fuera de él
+      window.addEventListener("click", function (event) {
+        if (
+          !event.target.matches(".selector-button") &&
+          !event.target.parentNode.matches(".selector-button")
+        ) {
+          if (indicatorDropdown.classList.contains("show")) {
+            indicatorDropdown.classList.remove("show");
+          }
+        }
+      });
+
+      // Event listeners para las opciones del dropdown
+      document.querySelectorAll(".selector-option").forEach((option) => {
+        option.addEventListener("click", function () {
+          const value = this.dataset.value;
+          changeChartType(value);
+        });
+      });
+
+      // Inicializar con el valor predeterminado
+      setTimeout(() => {
+        changeChartType("Área");
+      }, 0);
+
+      // Inicializar el gráfico después de que todo esté cargado
+      window.addEventListener("load", () => {
+        initChart();
+        setTimeout(() => {
+          setChartInterval("5m");
+        }, 0);
+      });
+
+      // Hacemos funciones disponibles globalmente para que Flutter pueda llamarlas
+      window.updateChartFromFlutter = updateChartFromFlutter;
+
+      window.changeContainerColor = function (backgroundColor, textColor) {
+        document.getElementById("container").style.backgroundColor =
+          backgroundColor;
+        document.body.style.backgroundColor = backgroundColor;
+        chart.applyOptions({
+          layout: {
+            background: { color: backgroundColor },
+            textColor: textColor,
+          },
+        });
+        document.querySelector(".top-controls").style.backgroundColor =
+          backgroundColor;
+      };
+    </script>
+  </body>
+</html>
